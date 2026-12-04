@@ -147,6 +147,7 @@ class Free(BaseXmlModel, validate_assignment=True):
 
 class RigidSphericalJoint(RigidConnector):
     type: Literal["rigid spherical joint"] = attr(default="rigid spherical joint", frozen=True)
+    laugon: Literal["PENALTY", "AUGLAG", "LAGMULT"] = element(default="PENALTY")
     joint_origin: StringFloatVec3 = element(default="0.0,0.0,0.0")
     prescribed_rotation: Literal[0, 1] = element(default=0)
     rotation_x: Value | Free = element(default=Free())
@@ -158,11 +159,8 @@ class RigidSphericalJoint(RigidConnector):
 
 
 class RigidRevoluteJoint(RigidConnector):
-    class Free(BaseXmlModel):
-        text: Literal[0] = 0
-
     type: Literal["rigid revolute joint"] = attr(default="rigid revolute joint", frozen=True)
-    laugon: Literal[0, 1] = element(default=0)
+    laugon: Literal["PENALTY", "AUGLAG", "LAGMULT"] = element(default="PENALTY")
     joint_origin: StringFloatVec3 = element(default="0.0,0.0,0.0")
     prescribed_rotation: Literal[0, 1] = element(default=0)
     rotation_axis: StringFloatVec3 = element(default="1.0,0.0,0.0")
@@ -173,6 +171,7 @@ class RigidRevoluteJoint(RigidConnector):
 
 class RigidPrismaticJoint(RigidConnector):
     type: Literal["rigid prismatic joint"] = attr(default="rigid prismatic joint", frozen=True)
+    laugon: Literal["PENALTY", "AUGLAG", "LAGMULT"] = element(default="PENALTY")
     joint_origin: StringFloatVec3 = element(default="0.0,0.0,0.0")
     translation_axis: StringFloatVec3 = element(default="1.0,0.0,0.0")
     transverse_axis: StringFloatVec3 = element(default="0.0,1.0,0.0")
@@ -197,6 +196,7 @@ class RigidCylindricalJoint(RigidConnector):
 
 class RigidPlanarJoint(RigidConnector):
     type: Literal["rigid planar joint"] = attr(default="rigid planar joint", frozen=True)
+    laugon: Literal["PENALTY", "AUGLAG", "LAGMULT"] = element(default="PENALTY")
     joint_origin: StringFloatVec3 = element(default="0.0,0.0,0.0")
     rotation_axis: StringFloatVec3 = element(default="0.0,0.0,0.0")
     translation_axis_1: StringFloatVec3 = element(default="0.0,0.0,0.0")
@@ -210,6 +210,7 @@ class RigidPlanarJoint(RigidConnector):
 
 class RigidLock(RigidConnector):
     type: Literal["rigid lock"] = attr(default="rigid lock", frozen=True)
+    laugon: Literal["PENALTY", "AUGLAG", "LAGMULT"] = element(default="PENALTY")
     joint_origin: StringFloatVec3 = element(default="0.0,0.0,0.0")
     first_axis: StringFloatVec3 = element(default="1.0,0.0,0.0")
     second_axis: StringFloatVec3 = element(default="0.0,1.0,0.0")
