@@ -401,7 +401,7 @@ def _parse_dic_item(buffer: bytes):
             data = _unwrap_string(data)
         item_dict[TAG_LUT[tag].pyname] = data
         i += 8 + offset
-    return DicItem(**item_dict)
+    return DicItem(**item_dict)  # ty: ignore[invalid-argument-type]
 
 
 def parse_dictionary(buffer: bytes) -> dict[str, list[DicItem]]:
@@ -633,20 +633,35 @@ def parse_parts_section(buffer: bytes):
     return parts
 
 
-def _parse_object(buffer: bytes):
+def _parse_object(buffer: bytes) -> dict[str, Any]:
+    """
+    A rigid body, joint, spring, etc. as defined in the mesh section. Each plot variable of
+    the object is its own PLT_OBJECT_DATA block holding a dictionary item; they are
+    collected, in order, in "variables".
+    """
     i = 0
-    object_dict = {}
+    object_dict: dict[str, Any] = {"variables": []}
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
-        data = np.frombuffer(buffer[i + 8 : i + 8 + offset], dtype=_DTYPES[TAG_LUT[tag].format])
-        if TAG_LUT[tag].format == "szname":
-            data = _unwrap_string(data)
-        object_dict[TAG_LUT[tag].pyname] = data
+        child = buffer[i + 8 : i + 8 + offset]
+        if TAG_LUT[tag].name == "PLT_OBJECT_DATA":
+            object_dict["variables"].append(_parse_dic_item(child))
+        else:
+            data = np.frombuffer(child, dtype=_DTYPES[TAG_LUT[tag].format])
+            if TAG_LUT[tag].format == "szname":
+                data = _unwrap_object_name(child)
+            object_dict[TAG_LUT[tag].pyname] = data
         i += 8 + offset
     return object_dict
 
 
-def parse_objects_section(buffer: bytes):
+def _unwrap_object_name(buffer: bytes) -> str:
+    """Object names are written as their length followed by the characters."""
+    size = int(np.frombuffer(buffer[0:4], dtype=_DTYPES["int32"])[0])
+    return buffer[4 : 4 + size].decode("utf-8")
+
+
+def parse_objects_section(buffer: bytes) -> dict[str, list[dict[str, Any]]]:
     i = 0
     objects = {"points": [], "lines": []}
     while i < len(buffer) - 8:
@@ -661,9 +676,33 @@ def parse_objects_section(buffer: bytes):
     return objects
 
 
+def _write_objects(objects: dict[str, list[dict[str, Any]]], mesh_cnt: int, f) -> dict[tuple[str, int], tuple[str, list[DicItem]]]:
+    """
+    Writes each object's definition to /meshes/<n>/objects/<name>. Returns (kind, id) -> (name,
+    variables), which the states need: they refer to objects by id and to variables by position.
+    """
+    lookup = {}
+    names: set[str] = set()
+    for kind, items in objects.items():
+        for item in items:
+            object_id = int(item["id"][0])
+            name = item["name"] or f"object{object_id}"
+            if name in names:
+                name = f"{name}_{kind[:-1]}{object_id}"
+            names.add(name)
+            group = f.create_group(f"/meshes/{mesh_cnt}/objects/{name}")
+            group.attrs["kind"] = kind[:-1]
+            for key, value in item.items():
+                if key != "variables":
+                    group.attrs[key] = value
+            group.attrs["variables"] = [v.name for v in item["variables"]]
+            lookup[(kind, object_id)] = (name, item["variables"])
+    return lookup
+
+
 def parse_mesh(buffer: bytes, mesh_cnt: int, f):
     i = 0
-    mesh_dict = {"surfaces": {}, "domains": {}, "node_sets": {}}
+    mesh_dict = {"surfaces": {}, "domains": {}, "node_sets": {}, "objects": {}}
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
         child = buffer[i + 8 : i + 8 + offset]
@@ -720,7 +759,7 @@ def parse_mesh(buffer: bytes, mesh_cnt: int, f):
                 parse_parts_section(child)
                 i += 8 + offset
             case "PLT_OBJECTS_SECTION":
-                parse_objects_section(child)
+                mesh_dict["objects"] = _write_objects(parse_objects_section(child), mesh_cnt, f)
                 i += 8 + offset
             case _:
                 i += 8 + offset
@@ -738,18 +777,58 @@ def _parse_mesh_state(buffer: bytes):
     return mesh_dict
 
 
-def _parse_objects_state(buffer: bytes):
+def _parse_object_state(buffer: bytes) -> dict[str, Any]:
+    """
+    An object in one state. Unlike in the mesh section, PLT_OBJECT_DATA is a single block with
+    the values of all variables, each prefixed by the variable's position and size.
+    """
+    i = 0
+    object_dict: dict[str, Any] = {"data": {}}
+    while i < len(buffer) - 8:
+        tag, offset = parse_prefix(buffer[i : i + 8])
+        child = buffer[i + 8 : i + 8 + offset]
+        if TAG_LUT[tag].name == "PLT_OBJECT_DATA":
+            j = 0
+            while j < offset:
+                position, size = parse_prefix(child[j : j + 8])
+                object_dict["data"][int(position)] = np.frombuffer(child[j + 8 : j + 8 + size], dtype=_DTYPES["float32"])
+                j += 8 + size
+        else:
+            object_dict[TAG_LUT[tag].pyname] = np.frombuffer(child, dtype=_DTYPES[TAG_LUT[tag].format])
+        i += 8 + offset
+    return object_dict
+
+
+def _parse_objects_state(buffer: bytes) -> dict[str, list[dict[str, Any]]]:
     i = 0
     objects_dict = {"points": [], "lines": []}
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
+        child = buffer[i + 8 : i + 8 + offset]
         match TAG_LUT[tag].name:
             case "PLT_POINT_OBJECT":
-                objects_dict["points"].append(_parse_object(buffer[i + 8 : i + 8 + offset]))
+                objects_dict["points"].append(_parse_object_state(child))
             case "PLT_LINE_OBJECT":
-                objects_dict["lines"].append(_parse_object(buffer[i + 8 : i + 8 + offset]))
+                objects_dict["lines"].append(_parse_object_state(child))
         i += 8 + offset
     return objects_dict
+
+
+def _write_objects_state(objects: dict[str, list[dict[str, Any]]], state_cnt: int, mesh_dict: dict, f):
+    """
+    Pose: /states/<n>/objects/<name>/{pos, rot, coord | coords}; rot is a quaternion (x, y, z, w).
+    Variables: /states/<n>/object_data/<variable>/<name>, like node, element and surface data.
+    """
+    for kind, items in objects.items():
+        for item in items:
+            name, variables = mesh_dict["objects"][(kind, int(item["id"][0]))]
+            for key, value in item.items():
+                if key not in ("id", "data"):
+                    f.create_dataset(f"states/{state_cnt}/objects/{name}/{key}", data=value)
+            for position, data in item["data"].items():
+                variable = variables[position]
+                dset_path = f"states/{state_cnt}/object_data/{variable.name}/{name}"
+                f.create_dataset(dset_path, data=data.reshape(VAR_SHAPE_LUT[int(variable.itype)]))
 
 
 def _parse_state_variable(buffer: bytes):
@@ -757,7 +836,7 @@ def _parse_state_variable(buffer: bytes):
     state_dict = {"data": {}}
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
-        state_dict[TAG_LUT[tag].pyname] = np.frombuffer(buffer[i + 8 : i + 8 + offset], dtype=_DTYPES[TAG_LUT[tag].format])  # type:ignore
+        state_dict[TAG_LUT[tag].pyname] = np.frombuffer(buffer[i + 8 : i + 8 + offset], dtype=_DTYPES[TAG_LUT[tag].format])
         i += 8 + offset
         tag, offset = parse_prefix(buffer[i : i + 8])
         child = buffer[i + 8 : i + 8 + offset]
@@ -817,7 +896,7 @@ def parse_state(buffer: bytes, state_cnt: int, xdictionary: dict, mesh_dict: dic
                 for key, value in mesh.items():
                     f.create_dataset(f"states/{state_cnt}/mesh/{key}", data=value)
             case "PLT_OBJECTS_STATE":
-                _parse_objects_state(child)
+                _write_objects_state(_parse_objects_state(child), state_cnt, mesh_dict, f)
             case "PLT_STATE_DATA":
                 data_dict = _parse_state_data(child)
                 for key, data_items in data_dict.items():

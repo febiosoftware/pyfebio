@@ -77,7 +77,7 @@ def test_read_xplt_large_surface(tmp_path):
     model = feb.model.Model()
     model.mesh_.add_node_domain(feb.mesh.numpy_to_nodes(points, name="plate"))
     model.mesh_.add_element_domain(feb.mesh.numpy_to_elements(hexes, "hex8", name="plate"))
-    model.mesh_.add_surface(feb.mesh.Surface(name="top", all_quad4=feb.mesh.numpy_to_surface_list(corners + layer, "quad4")))
+    model.mesh_.add_surface(feb.mesh.Surface(name="top", all_quad4=feb.mesh.numpy_to_surface_list(corners + layer, "quad4")))  # ty: ignore[invalid-argument-type]
     model.mesh_.add_node_set(feb.mesh.NodeSet(name="bottom", text=",".join(map(str, np.unique(corners)))))
     model.material_.add_material(feb.material.NeoHookean(name="plate"))
     model.meshdomains_.add_solid_domain(feb.meshdomains.SolidDomain(name="plate", mat="plate"))
@@ -92,3 +92,102 @@ def test_read_xplt_large_surface(tmp_path):
     xplt.to_hdf5(model_path.with_suffix(".xplt").as_posix(), tmp_path / "large_surface.hdf5")
     with h5py.File(tmp_path / "large_surface.hdf5") as f:
         assert len(f["meshes/0/surfaces/top"]) == n * n
+
+
+def _rigid_bodies(febmesh):
+    """bodyA fixed, bodyB above it; both rigid, with their center of mass between them."""
+    import pyfebio as feb
+
+    model = feb.model.Model(mesh_=febmesh.model_copy(deep=True))
+    for i, element in enumerate(model.mesh_.elements):
+        model.material_.add_material(feb.material.RigidBody(id=i + 1, name=element.name, center_of_mass="1.0,0.5,4.5"))
+        model.meshdomains_.add_solid_domain(feb.meshdomains.SolidDomain(name=element.name, mat=element.name))
+    model.rigid_.add_rigid_bc(feb.rigid.RigidFixed(rb="bodyA", Rx_dof=1, Ry_dof=1, Rz_dof=1, Ru_dof=1, Rv_dof=1, Rw_dof=1))
+    model.control_.time_steps = 10
+    model.control_.step_size = 0.1
+    model.control_.time_stepper = None
+    model.loaddata_.add_load_curve(feb.loaddata.LoadCurve(id=1, points=feb.loaddata.CurvePoints(points=["0.0,0.0", "1.0,1.0"])))
+    return model
+
+
+def _convert(model, path):
+    import h5py
+
+    import pyfebio as feb
+
+    model.save(path)
+    assert feb.model.run_model(path, silent=True) == 0
+    xplt.to_hdf5(path.with_suffix(".xplt"), path.with_suffix(".hdf5"))
+    return h5py.File(path.with_suffix(".hdf5"))
+
+
+def test_read_xplt_rigid_body_and_spring(rigid_body_febmesh, tmp_path):
+    """
+    Rigid bodies are "point objects" and springs "line objects" in the plot file: their pose and
+    variables (forces, ...) are not in the node, element or surface data.
+    """
+    import numpy as np
+
+    import pyfebio as feb
+
+    model = _rigid_bodies(rigid_body_febmesh)
+    model.rigid_.add_rigid_bc(feb.rigid.RigidFixed(rb="bodyB", Rx_dof=1, Ry_dof=1, Ru_dof=1, Rv_dof=1, Rw_dof=1))
+    model.rigid_.add_rigid_bc(feb.rigid.RigidPrescribed(rb="bodyB", dof="z", value=feb.rigid.Value(lc=1, text=0.5)))
+    spring = {"k": 2.0, "insertion_a": "1.0,0.5,4.0", "insertion_b": "1.0,0.5,5.0", "free_length": 1.0}
+    # the second spring has the name of a body: it must not overwrite it
+    for name in ("spring", "bodyB"):
+        model.rigid_.add_rigid_connector(feb.rigid.RigidSpring(name=name, body_a="bodyA", body_b="bodyB", **spring))  # ty: ignore[invalid-argument-type]
+    with _convert(model, tmp_path / "spring.feb") as f:
+        objects = f["meshes/0/objects"]
+        assert set(objects) == {"bodyA", "bodyB", "spring", "bodyB_line2"}
+        assert {n: objects[n].attrs["kind"] for n in objects} == {
+            "bodyA": "point",
+            "bodyB": "point",
+            "spring": "line",
+            "bodyB_line2": "line",
+        }
+        np.testing.assert_allclose(objects["bodyB"].attrs["pos"], [1.0, 0.5, 4.5])
+        assert {"Position", "Force", "Moment"} <= set(objects["bodyB"].attrs["variables"])
+
+        assert len(f["states"]) == 11
+        for state in f["states"].values():
+            time = state.attrs["time"][0]
+            assert set(state["objects"]) == set(objects)
+            np.testing.assert_allclose(state["objects/bodyB/pos"], [1.0, 0.5, 4.5 + 0.5 * time], atol=1e-5)
+            np.testing.assert_allclose(state["objects/bodyB/rot"], [0.0, 0.0, 0.0, 1.0], atol=1e-6)
+            np.testing.assert_allclose(state["object_data/Position/bodyB"], [[1.0, 0.5, 4.5 + 0.5 * time]], atol=1e-5)
+            assert state["objects/spring/coords"].shape == (6,)
+        # both springs are 0.5 longer than at rest
+        last = f["states/10/object_data/Reaction force (GCS)"]
+        for name in ("spring", "bodyB_line2"):
+            np.testing.assert_allclose(np.abs(last[name]), [[0.0, 0.0, 1.0]], atol=1e-4)
+
+
+def test_read_xplt_joint(rigid_body_febmesh, tmp_path):
+    """A joint is a point object with its own variables; a body's orientation is a quaternion (x, y, z, w)."""
+    import numpy as np
+
+    import pyfebio as feb
+
+    model = _rigid_bodies(rigid_body_febmesh)
+    joint = feb.rigid.RigidCylindricalJoint(
+        name="joint",
+        body_a="bodyA",
+        body_b="bodyB",
+        joint_origin="1.0,0.5,4.5",
+        joint_axis="1.0,0.0,0.0",
+        transverse_axis="0.0,1.0,0.0",
+        prescribed_translation=1,
+        prescribed_rotation=1,
+        rotation=feb.rigid.Value(lc=1, text=0.5),
+        translation=feb.rigid.Value(lc=1, text=3.0),
+    )
+    model.rigid_.add_rigid_connector(joint)
+    with _convert(model, tmp_path / "joint.feb") as f:
+        assert set(f["meshes/0/objects"]) == {"bodyA", "bodyB", "joint"}
+        last = f["states/10"]
+        rot = last["objects/bodyB/rot"][()]
+        np.testing.assert_allclose(np.abs(rot), [np.sin(0.25), 0.0, 0.0, np.cos(0.25)], atol=0.02)
+        np.testing.assert_allclose(np.abs(last["objects/bodyB/pos"][()] - [1.0, 0.5, 4.5]), [3.0, 0.0, 0.0], atol=0.2)
+        assert last["object_data/Relative translation (LCS)/joint"].shape == (1, 3)
+        assert "bodyA" not in last["object_data/Relative translation (LCS)"]

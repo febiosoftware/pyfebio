@@ -113,7 +113,7 @@ def penta6_febmesh() -> mesh.Mesh:
     elements = [mesh.Penta6Element(id=i + 1, text=",".join(map(str, elem))) for i, elem in enumerate(elements)]
     mesh_obj = mesh.Mesh(
         nodes=[mesh.Nodes(all_nodes=nodes)],
-        elements=[mesh.Elements(name="penta_mesh", type="penta6", all_elements=elements)],  # pyright:ignore[reportArgumentType]
+        elements=[mesh.Elements(name="penta_mesh", type="penta6", all_elements=elements)],
     )
     mesh_obj.node_sets = [
         mesh.NodeSet(name="bottom", text="1,2,3,4,5,6,7,15"),
