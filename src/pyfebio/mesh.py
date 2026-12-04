@@ -414,21 +414,21 @@ def translate_meshio(
         shell_sets = []
     solid_nodes = []
     for key, value in meshobj.cells_dict.items():
-        if meshio._mesh.topological_dimension[key] == 3:  # pyright: ignore[reportPrivateUsage]
-            solid_nodes.extend(np.unique(value.ravel()).tolist())  # pyright: ignore[reportUnknownArgumentType]
-    solid_nodes = set(solid_nodes)  # pyright: ignore[reportUnknownArgumentType]
+        if meshio._mesh.topological_dimension[key] == 3:
+            solid_nodes.extend(np.unique(value.ravel()).tolist())
+    solid_nodes = set(solid_nodes)
 
     make_element = {}
     for key, values in meshobj.cells_dict.items():
         make_element[key] = []
-        if meshio._mesh.topological_dimension[key] == 2:  # pyright: ignore[reportPrivateUsage]
+        if meshio._mesh.topological_dimension[key] == 2:
             if not solid_nodes:
-                make_element[key].extend([False] * len(values))  # pyright: ignore[reportUnknownArgumentType]
+                make_element[key].extend([False] * len(values))
             else:
                 for element in values:
-                    make_element[key].append(bool(set(element.ravel()).difference(solid_nodes)))  # pyright: ignore[reportUnknownArgumentType]
+                    make_element[key].append(bool(set(element.ravel()).difference(solid_nodes)))
         else:
-            make_element[key].extend([True] * len(values))  # pyright: ignore[reportUnknownArgumentType]
+            make_element[key].extend([True] * len(values))
 
     febio_mesh = Mesh()
     if nodes_name is None:
@@ -437,50 +437,50 @@ def translate_meshio(
     febio_mesh.add_node_domain(nodes_object)
     num_elements = 0
     if not meshobj.cell_sets_dict:
-        cell_sets = set(itertools.chain(*meshobj.cell_tags.values()))  # pyright: ignore[reportUnknownArgumentType, reportAttributeAccessIssue]
+        cell_sets = set(itertools.chain(*meshobj.cell_tags.values()))  # ty: ignore[missing-attribute]
         cell_sets = {set_name: [] for set_name in cell_sets}
         for cell_tags in meshobj.cell_data["cell_tags"]:
             unique_tags = np.unique(cell_tags)
             tmp_cell_sets = {set_name: [] for set_name in cell_sets}
-            for tag, set_names in meshobj.cell_tags.items():  # pyright: ignore[reportAttributeAccessIssue]
+            for tag, set_names in meshobj.cell_tags.items():  # ty: ignore[missing-attribute]
                 if tag in unique_tags:
                     for set_name in set_names:
-                        tmp_cell_sets[set_name].append(np.argwhere(cell_tags == tag).ravel())  # pyright: ignore[reportUnknownArgumentType]
+                        tmp_cell_sets[set_name].append(np.argwhere(cell_tags == tag).ravel())
                 else:
                     for set_name in set_names:
                         tmp_cell_sets[set_name].append(np.array([]))
             for key, value in cell_sets.items():
-                value.append(np.concatenate(tmp_cell_sets[key]))  # pyright: ignore[reportUnknownArgumentType]
+                value.append(np.concatenate(tmp_cell_sets[key]))
 
         meshobj.cell_sets = cell_sets
 
     if hasattr(meshobj, "point_tags"):
         node_sets = {}
-        for tag, set_names in meshobj.point_tags.items():  # pyright: ignore[reportAttributeAccessIssue]
-            node_sets.setdefault(set_names[0], [])  # pyright: ignore[reportUnknownArgumentType]
-            node_ids = list(np.argwhere(meshobj.point_data["point_tags"] == tag).ravel() + 1 + nodeoffset)  # pyright: ignore[reportUnknownArgumentType]
+        for tag, set_names in meshobj.point_tags.items():  # ty: ignore[missing-attribute]
+            node_sets.setdefault(set_names[0], [])
+            node_ids = list(np.argwhere(meshobj.point_data["point_tags"] == tag).ravel() + 1 + nodeoffset)
             node_sets[set_names[0]].extend(node_ids)
         for set_name, members in node_sets.items():
-            node_set = NodeSet(name=set_name, text=",".join(map(str, members)))  # pyright: ignore[reportUnknownArgumentType]
+            node_set = NodeSet(name=set_name, text=",".join(map(str, members)))
             febio_mesh.add_node_set(node_set)
 
     # hex27 are ordered incorrectly
     hex27_reorder = [2, 6, 7, 3, 1, 5, 4, 0, 18, 14, 19, 10, 17, 12, 16, 8, 9, 13, 15, 11]
     hex27_reorder.extend([21, 25, 20, 24, 23, 22, 26])
     if not solid_nodes and not shell_sets:
-        for block_id, cell_block in enumerate(meshobj.cells):  # pyright: ignore[reportUnknownArgumentType]
+        for block_id, cell_block in enumerate(meshobj.cells):
             if elements_name is None:
                 part_name = f"{cell_block.type}_{block_id + 1}"
             else:
                 part_name = elements_name
             etype = ELEMENT_MAP[cell_block.type]
             elements_object = numpy_to_elements(
-                elements=cell_block.data + 1 + nodeoffset,  # pyright: ignore[reportUnknownArgumentType]
+                elements=cell_block.data + 1 + nodeoffset,  # ty: ignore[unsupported-operator]
                 element_type=etype,
                 name=part_name,
-                offset=num_elements + elementoffset,  # pyright: ignore[reportUnknownArgumentType]
+                offset=num_elements + elementoffset,
             )
-            num_elements += cell_block.data.shape[0]
+            num_elements += cell_block.data.shape[0]  # ty: ignore[missing-union-attribute]
             febio_mesh.add_element_domain(elements_object)
     for name, members in meshobj.cell_sets_dict.items():
         name = cast(str, name)
@@ -488,22 +488,22 @@ def translate_meshio(
             continue
         shell_set = name in shell_sets
         for member, offsets in members.items():
-            if len(members.keys()) > 1:  # pyright: ignore[reportUnknownArgumentType]
+            if len(members.keys()) > 1:
                 set_name = f"{name}_{ELEMENT_MAP[member]}"
             else:
                 set_name = name
             etype = ELEMENT_MAP[member]
-            if shell_set or np.array(make_element[member])[offsets].all():  # pyright: ignore[reportUnknownArgumentType]
+            if shell_set or np.array(make_element[member])[offsets].all():
                 if etype == "hex27":
                     elements = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
                     elements = elements[:, hex27_reorder]
                 else:
                     elements = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
                 elements_object = numpy_to_elements(
-                    elements=elements,  # pyright: ignore[reportUnknownArgumentType]
+                    elements=elements,
                     element_type=etype,
                     name=set_name,
-                    offset=num_elements + elementoffset,  # pyright: ignore[reportUnknownArgumentType]
+                    offset=num_elements + elementoffset,
                 )
                 num_elements += meshobj.cells_dict[member][offsets].shape[0]
                 febio_mesh.add_element_domain(elements_object)
@@ -519,10 +519,10 @@ def translate_meshio(
                 etype = cast(ShellFEBioElementType, ELEMENT_MAP[member])
 
                 facets = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
-                surface_list = numpy_to_surface_list(facets=facets, element_type=etype, offset=surfaceoffset)  # pyright: ignore[reportUnknownArgumentType]
-                fn_map[etype].extend(surface_list)  # pyright: ignore[reportArgumentType]
+                surface_list = numpy_to_surface_list(facets=facets, element_type=etype, offset=surfaceoffset)
+                fn_map[etype].extend(surface_list)  # ty: ignore[invalid-argument-type]
                 if node_sets_from_surfaces:
-                    node_set = ",".join(map(str, sorted(np.unique(facets.ravel()))))  # pyright: ignore[reportUnknownArgumentType]
+                    node_set = ",".join(map(str, sorted(np.unique(facets.ravel()))))
                     febio_mesh.add_node_set(NodeSet(name=set_name, text=node_set))
                 febio_mesh.add_surface(surface_object)
     return febio_mesh

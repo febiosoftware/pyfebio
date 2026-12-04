@@ -23,6 +23,7 @@ dev = [
   "sphinx-copybutton>=0.5.2",
   "sphinx-rtd-theme>=3.0.2",
   "sphinxcontrib-youtube>=1.4.1",
+  "ty>=1.0",
 ]
 
 [build-system]
@@ -32,10 +33,10 @@ build-backend = "uv_build"
 [tool.ruff.lint]
 ignore = ["UP018", "RUF046"]
 
-[tool.basedpyright]
-typeCheckingMode = "standard"
-reportMissingTypeStubs = false
-reportOptionalMemberAccess = false
-reportUnknownMemberType = false
-reportUnknownVariableType = false
-reportAny = false
+[tool.ty]
+[[tool.ty.overrides]]
+include = ["src/tests/**", "src/examples/**"]
+
+[tool.ty.overrides.rules]
+invalid-assignment = "ignore"
+missing-union-attribute = "ignore"

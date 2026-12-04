@@ -17,9 +17,9 @@ def test_unconstrained_material(hex8_febmesh: feb.mesh.Mesh, tmp_path: Path):
             else:
                 my_mat = material_cls(name=element.name, id=i + 1)
                 if hasattr(my_mat, "mat_axis"):
-                    my_mat.mat_axis = feb.material.MaterialAxisVector()  # pyright: ignore[reportAttributeAccessIssue]
+                    my_mat.mat_axis = feb.material.MaterialAxisVector()
                 elif hasattr(my_mat, "fiber"):
-                    my_mat.fiber = feb.material.FiberVector()  # pyright: ignore[reportAttributeAccessIssue]
+                    my_mat.fiber = feb.material.FiberVector()
             my_model.material_.add_material(my_mat)
             my_model.meshdomains_.add_solid_domain(feb.meshdomains.SolidDomain(name=element.name, mat=element.name))
         model_file = tmp_path.joinpath(f"{my_model.material_.all_materials[0].type.replace(' ', '_')}.feb")
