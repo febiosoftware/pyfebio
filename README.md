@@ -85,7 +85,7 @@ pip install pyfebio
 Clone with https:
 
 ```bash
-git clone https://github.com/CompOrthoBiomech/pyfebio.git
+git clone https://github.com/febiosoftware/pyfebio.git
 ```
 
 Or,
@@ -93,7 +93,7 @@ Or,
 Clone with ssh:
 
 ```bash
-git clone git@github.com:CompOrthoBiomech/pyfebio.git
+git clone git@github.com:febiosoftware/pyfebio.git
 ```
 
 **Install uv:**
@@ -336,7 +336,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
     - ✅ Fiber Vector
   - ☑️ Continuous Fiber Distributions
   - ☑️ Integration Schemes
-  - ☑️ Element-wise, mapped, or math parameter defintion
+  - ☑️ Element-wise, mapped, or math parameter definition
   - ✅ Biphasic Materials
   - ✅ Viscoelastic Materials
   - ☑️ Biphasic-solute Materials
@@ -349,7 +349,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ✅ Constraints
     - ✅ Fixed Displacement and Rotation
     - ✅ Prescribed Displacement and Rotation
-    - ✅ Precribed Rotation about Vector
+    - ✅ Prescribed Rotation about Vector
     - ✅ Prescribed Euler Rotation
   - ✅ Connectors
     - ✅ Spherical Joint
@@ -407,7 +407,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ✅ Prescribed Displacement (solid)
   - ✅ Fixed Displacement (shell)
   - ✅️ Prescribed Displacement (shell)
-  - ✅️ Precribed Deformation Gradient
+  - ✅️ Prescribed Deformation Gradient
   - ✅️ Displacement Along Normals
   - ✅️ Fix to Rigid Body
   - ✅ Rigid Node Set Deformation (rotation about axis)
