@@ -4,6 +4,7 @@ from pydantic import Field, NegativeFloat, PositiveFloat, model_validator
 from pydantic_xml import BaseXmlModel, attr, element
 
 from ._types import StringFloatVec2
+from .rigid import ScalarValue, Value
 
 
 class ScalePoints(BaseXmlModel, tag="points", validate_assignment=True):
@@ -58,7 +59,7 @@ class NonlinearSpring(BaseXmlModel, tag="discrete_material", validate_assignment
     id: int = attr()
     name: str = attr()
     type: Literal["nonlinear spring"] = attr(default="nonlinear spring", frozen=True)
-    scale: float = element(default=1.0)
+    scale: ScalarValue = element(default=Value(text=1.0))
     measure: Literal["elongation", "strain", "stretch"] = element(default="elongation")
     force: NonlinearSpringForce = element()
 

@@ -375,8 +375,10 @@ def _unwrap_string(data: np.ndarray):
 
 
 def parse_prefix(buffer: bytes) -> tuple[int, int]:
-    tag = np.frombuffer(buffer[0:4], dtype=_DTYPES["int32"])[0]
-    offset = np.frombuffer(buffer[4:8], dtype=_DTYPES["int32"])[0]
+    # Python ints: positions are sums of these sizes, and numpy int32 would overflow past
+    # 2 GiB, which plot files of large models exceed. FEBio writes sizes as unsigned.
+    tag = int(np.frombuffer(buffer[0:4], dtype=_DTYPES["int32"])[0])
+    offset = int(np.frombuffer(buffer[4:8], dtype=_DTYPES["uint32"])[0])
     return tag, offset
 
 
@@ -480,7 +482,7 @@ def _parse_dom_elem_list(buffer: bytes) -> np.ndarray:
     return elements
 
 
-def _parse_domain(buffer: bytes) -> dict[str, Any]:
+def _parse_domain(buffer: bytes, part_names: dict[int, str] | None = None) -> dict[str, Any]:
     domain_dict = {}
     i = 0
     while i < len(buffer) - 8:
@@ -492,21 +494,23 @@ def _parse_domain(buffer: bytes) -> dict[str, Any]:
             case "PLT_DOM_ELEM_LIST":
                 domain_dict["elements"] = _parse_dom_elem_list(child)
         i += 8 + offset
-    # FEBio writes a name only for solid domains; shell, beam, and discrete domains
-    # have none, so fall back to one built from the domain id.
+    # FEBio writes a name only for solid domains; shell, beam, and discrete domains have
+    # none. Their header's id is their material's (part's) id, so use the material's name,
+    # or, without one, a name built from the id.
     if not domain_dict.get("name"):
-        domain_dict["name"] = f"domain{domain_dict['id'][0]}"
+        part_id = int(domain_dict["id"][0])
+        domain_dict["name"] = (part_names or {}).get(part_id) or f"domain{part_id}"
     return domain_dict
 
 
-def _parse_domain_section(buffer: bytes) -> list[dict[str, Any]]:
+def _parse_domain_section(buffer: bytes, part_names: dict[int, str] | None = None) -> list[dict[str, Any]]:
     i = 0
     domains = []
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
         child = buffer[i + 8 : i + 8 + offset]
         if TAG_LUT[tag].name == "PLT_DOMAIN":
-            domain_dict = _parse_domain(child)
+            domain_dict = _parse_domain(child, part_names)
             domains.append(domain_dict)
         i += 8 + offset
     return domains
@@ -700,9 +704,22 @@ def _write_objects(objects: dict[str, list[dict[str, Any]]], mesh_cnt: int, f) -
     return lookup
 
 
+def _part_names(buffer: bytes) -> dict[int, str]:
+    """Material (part) id -> name, from the mesh's parts section, which follows the domains."""
+    i = 0
+    while i < len(buffer) - 8:
+        tag, offset = parse_prefix(buffer[i : i + 8])
+        if TAG_LUT[tag].name == "PLT_PARTS_SECTION":
+            parts = parse_parts_section(buffer[i + 8 : i + 8 + offset])
+            return {int(np.ravel(part["id"])[0]): str(part["name"]) for part in parts if "id" in part and part.get("name")}
+        i += 8 + offset
+    return {}
+
+
 def parse_mesh(buffer: bytes, mesh_cnt: int, f):
     i = 0
     mesh_dict = {"surfaces": {}, "domains": {}, "node_sets": {}, "objects": {}}
+    part_names = _part_names(buffer)
     while i < len(buffer) - 8:
         tag, offset = parse_prefix(buffer[i : i + 8])
         child = buffer[i + 8 : i + 8 + offset]
@@ -713,10 +730,15 @@ def parse_mesh(buffer: bytes, mesh_cnt: int, f):
                 f.create_dataset(dset_path, data=nodes["data"], dtype=_DTYPES["node"])
                 i += 8 + offset
             case "PLT_DOMAIN_SECTION":
-                domains = _parse_domain_section(child)
+                domains = _parse_domain_section(child, part_names)
                 # State data refers to domains by 1-based position in this section,
                 # not by the header's part id (the material id), so key by position.
+                # Several domains can share a material: keep their names unique.
+                taken: set[str] = set()
                 for position, domain in enumerate(domains, start=1):
+                    if domain["name"] in taken:
+                        domain["name"] = f"{domain['name']}_{position}"
+                    taken.add(domain["name"])
                     mesh_dict["domains"][position] = domain["name"]
                     dset_path = f"/meshes/{mesh_cnt}/domains/{domain['name']}"
                     f.create_dataset(dset_path, data=domain["elements"], dtype=_DTYPES["int32"])

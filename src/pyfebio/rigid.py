@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import model_validator
+from pydantic import BeforeValidator, model_validator
 from pydantic_xml import BaseXmlModel, attr, element
 
 from ._types import (
@@ -11,6 +11,17 @@ from ._types import (
 class Value(BaseXmlModel, validate_assignment=True):
     lc: int | None = attr(default=None)
     text: float | StringFloatVec3 = 1.0
+
+
+def _number_to_value(v: object) -> object:
+    return Value(text=v) if isinstance(v, int | float) else v
+
+
+# A parameter that can have a load curve; a plain number is accepted too.
+if TYPE_CHECKING:
+    ScalarValue = Value | float
+else:
+    ScalarValue = Annotated[Value, BeforeValidator(_number_to_value)]
 
 
 class RigidFixed(BaseXmlModel, tag="rigid_bc", validate_assignment=True):
@@ -221,7 +232,7 @@ class RigidSpring(BaseXmlModel, tag="rigid_connector", validate_assignment=True)
     name: str = attr()
     body_a: str = element()
     body_b: str = element()
-    k: float = element(default=1)
+    k: ScalarValue = element(default=Value(text=1.0))
     insertion_a: StringFloatVec3 = element(default="0.0,0.0,0.0")
     insertion_b: StringFloatVec3 = element(default="1.0,0.0,0.0")
     free_length: Literal[0] | float = element(default=0)

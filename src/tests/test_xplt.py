@@ -11,7 +11,8 @@ def test_read_xplt_unnamed_domains(rigid_body_febmesh, tmp_path):
     """
     FEBio names only solid domains in the plot file. Discrete and shell domains do not have
     names. We are using the names as keys in our data dictionary, and thus things were breaking for discrete
-    and shell domains. For shell and discrete data, we now simply enumerate the key based on its domain index.
+    and shell domains. Their header's id is their material's id, so they now take the material's name
+    from the plot file's parts section (or domain<id> without one).
     """
     import h5py
 
@@ -42,13 +43,13 @@ def test_read_xplt_unnamed_domains(rigid_body_febmesh, tmp_path):
     with h5py.File(tmp_path / "unnamed_domains.hdf5") as f:
         names = set(f["meshes/0/domains"])
         assert {body_a, body_b} <= names
-        unnamed = [n for n in names if n.startswith("domain")]
-        assert len(unnamed) == 1, names
+        assert names == {body_a, body_b, "spring"}  # the discrete domain has its material's name
+        assert int(f["meshes/0/domains/spring"].attrs["id"][0]) == 3
         last = f["states"][max(f["states"], key=int)]
         # Only the deformable body has stress, and it must be filed under its own name.
         assert set(last["element_data/stress"]) == {body_a}
-        assert set(last["element_data/discrete element force"]) == set(unnamed)
-        assert last[f"element_data/discrete element force/{unnamed[0]}"].shape == (4, 3)
+        assert set(last["element_data/discrete element force"]) == {"spring"}
+        assert last["element_data/discrete element force/spring"].shape == (4, 3)
 
 
 def test_read_xplt_large_surface(tmp_path):
