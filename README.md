@@ -445,3 +445,11 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ☑️ Rigid Connector Variables
 - XPLT
   - ✅ Convert XPLT to HDF5
+
+## Citation
+
+If you use pyfebio in your research, please cite it. A machine-readable
+[CITATION.cff](CITATION.cff) is provided, so you can use the
+"Cite this repository" button on GitHub to export the citation in
+BibTeX or APA format. The archived release is available at
+[doi:10.5281/zenodo.20315282](https://doi.org/10.5281/zenodo.20315282).
