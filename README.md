@@ -85,7 +85,7 @@ pip install pyfebio
 Clone with https:
 
 ```bash
-git clone https://github.com/CompOrthoBiomech/pyfebio.git
+git clone https://github.com/febiosoftware/pyfebio.git
 ```
 
 Or,
@@ -93,7 +93,7 @@ Or,
 Clone with ssh:
 
 ```bash
-git clone git@github.com:CompOrthoBiomech/pyfebio.git
+git clone git@github.com:febiosoftware/pyfebio.git
 ```
 
 **Install uv:**
@@ -336,7 +336,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
     - ✅ Fiber Vector
   - ☑️ Continuous Fiber Distributions
   - ☑️ Integration Schemes
-  - ☑️ Element-wise, mapped, or math parameter defintion
+  - ☑️ Element-wise, mapped, or math parameter definition
   - ✅ Biphasic Materials
   - ✅ Viscoelastic Materials
   - ☑️ Biphasic-solute Materials
@@ -349,7 +349,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ✅ Constraints
     - ✅ Fixed Displacement and Rotation
     - ✅ Prescribed Displacement and Rotation
-    - ✅ Precribed Rotation about Vector
+    - ✅ Prescribed Rotation about Vector
     - ✅ Prescribed Euler Rotation
   - ✅ Connectors
     - ✅ Spherical Joint
@@ -407,7 +407,7 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ✅ Prescribed Displacement (solid)
   - ✅ Fixed Displacement (shell)
   - ✅️ Prescribed Displacement (shell)
-  - ✅️ Precribed Deformation Gradient
+  - ✅️ Prescribed Deformation Gradient
   - ✅️ Displacement Along Normals
   - ✅️ Fix to Rigid Body
   - ✅ Rigid Node Set Deformation (rotation about axis)
@@ -445,3 +445,11 @@ Brief overview, see module documentation for more details. Unchecked are not yet
   - ☑️ Rigid Connector Variables
 - XPLT
   - ✅ Convert XPLT to HDF5
+
+## Citation
+
+If you use pyfebio in your research, please cite it. A machine-readable
+[CITATION.cff](CITATION.cff) is provided, so you can use the
+"Cite this repository" button on GitHub to export the citation in
+BibTeX or APA format. The archived release is available at
+[doi:10.5281/zenodo.20315282](https://doi.org/10.5281/zenodo.20315282).
