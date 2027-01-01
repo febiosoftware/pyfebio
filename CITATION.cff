@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use pyfebio in your research, please cite it using the metadata below."
+title: "pyfebio: A Python Application Programming Interface for FEBio"
+type: software
+authors:
+  - family-names: "Sibole"
+    given-names: "Scott C."
+    orcid: "https://orcid.org/0000-0003-2260-8167"
+    affiliation: "Institute for Shock Physics, Applied Sciences Laboratory, Washington State University"
+  - family-names: "Maas"
+    given-names: "Steve A."
+    orcid: "https://orcid.org/0009-0002-7093-8531"
+    affiliation: "Department of Biomedical Engineering, University of Utah"
+  - family-names: "Herron"
+    given-names: "Michael R."
+    orcid: "https://orcid.org/0000-0002-6660-2464"
+    affiliation: "Department of Biomedical Engineering, University of Utah"
+  - family-names: "Halloran"
+    given-names: "Jason P."
+    orcid: "https://orcid.org/0000-0001-5866-6583"
+    affiliation: "Institute for Shock Physics, Applied Sciences Laboratory, Washington State University"
+abstract: "A Python package for generating FEBio input files and converting XPLT files to HDF5, using pydantic and pydantic-xml for type validation and XML serialization."
+keywords:
+  - Python
+  - finite element analysis
+  - biomechanics
+  - modeling and simulation
+  - automated workflows
+license: MIT
+version: "0.3.3"
+date-released: "2026-12-07"
+repository-code: "https://github.com/febiosoftware/pyfebio"
+doi: "10.5281/zenodo.20315282"
