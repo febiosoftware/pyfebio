@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
-import meshio
+import meshferry.gmsh
 from pydantic import BaseModel, Field
 
 import pyfebio as feb
@@ -97,9 +97,9 @@ def import_and_assemble_mesh(mesh_directory: str | Path, mesh_resolution: Litera
             meshfile = Path(mesh_directory).joinpath(f"{name}{suffix[mesh_resolution]}")
         else:
             meshfile = Path(mesh_directory).joinpath(f"{name}.msh")
-        meshobj = meshio.gmsh.read(meshfile)
+        meshobj = meshferry.gmsh.read(meshfile)
 
-        febmesh = feb.mesh.translate_meshio(
+        febmesh = feb.mesh.translate_meshferry(
             meshobj, nodeoffset=node_offset, elementoffset=element_offset, shell_sets=["cartilage"], nodes_name=name
         )
 

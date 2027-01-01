@@ -1,6 +1,7 @@
 from pathlib import Path
 
-import meshio
+import meshferry
+import meshferry.gmsh
 import numpy as np
 import pytest
 
@@ -13,83 +14,83 @@ SURFACE_ELEMENTS = ["bottom", "top", "left", "right", "front", "back"]
 
 
 @pytest.fixture(scope="session")
-def tet4_meshio() -> meshio.Mesh:
-    return meshio.gmsh.read(GMSH_DIR.joinpath("tet4.msh"))
+def tet4_meshferry() -> meshferry.Mesh:
+    return meshferry.gmsh.read(GMSH_DIR.joinpath("tet4.msh"))
 
 
 @pytest.fixture(scope="session")
-def tet10_meshio() -> meshio.Mesh:
-    return meshio.gmsh.read(GMSH_DIR.joinpath("tet10.msh"))
+def tet10_meshferry() -> meshferry.Mesh:
+    return meshferry.gmsh.read(GMSH_DIR.joinpath("tet10.msh"))
 
 
 @pytest.fixture(scope="session")
-def hex8_meshio() -> meshio.Mesh:
-    return meshio.gmsh.read(GMSH_DIR.joinpath("hex8.msh"))
+def hex8_meshferry() -> meshferry.Mesh:
+    return meshferry.gmsh.read(GMSH_DIR.joinpath("hex8.msh"))
 
 
 @pytest.fixture(scope="session")
-def hex20_meshio() -> meshio.Mesh:
-    return meshio.gmsh.read(GMSH_DIR.joinpath("hex20.msh"))
+def hex20_meshferry() -> meshferry.Mesh:
+    return meshferry.gmsh.read(GMSH_DIR.joinpath("hex20.msh"))
 
 
 @pytest.fixture(scope="session")
-def hex27_meshio() -> meshio.Mesh:
-    return meshio.gmsh.read(GMSH_DIR.joinpath("hex27.msh"))
+def hex27_meshferry() -> meshferry.Mesh:
+    return meshferry.gmsh.read(GMSH_DIR.joinpath("hex27.msh"))
 
 
 @pytest.fixture(scope="session")
-def tet4_febmesh(tet4_meshio: meshio.Mesh) -> mesh.Mesh:
-    return mesh.translate_meshio(tet4_meshio, node_sets_from_surfaces=True)
+def tet4_febmesh(tet4_meshferry: meshferry.Mesh) -> mesh.Mesh:
+    return mesh.translate_meshferry(tet4_meshferry, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
-def tet10_febmesh(tet10_meshio: meshio.Mesh) -> mesh.Mesh:
-    return mesh.translate_meshio(tet10_meshio, node_sets_from_surfaces=True)
+def tet10_febmesh(tet10_meshferry: meshferry.Mesh) -> mesh.Mesh:
+    return mesh.translate_meshferry(tet10_meshferry, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
-def hex8_febmesh(hex8_meshio: meshio.Mesh) -> mesh.Mesh:
-    return mesh.translate_meshio(hex8_meshio, node_sets_from_surfaces=True)
+def hex8_febmesh(hex8_meshferry: meshferry.Mesh) -> mesh.Mesh:
+    return mesh.translate_meshferry(hex8_meshferry, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
-def hex20_febmesh(hex20_meshio: meshio.Mesh) -> mesh.Mesh:
-    return mesh.translate_meshio(hex20_meshio, node_sets_from_surfaces=True)
+def hex20_febmesh(hex20_meshferry: meshferry.Mesh) -> mesh.Mesh:
+    return mesh.translate_meshferry(hex20_meshferry, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
-def hex27_febmesh(hex27_meshio: meshio.Mesh) -> mesh.Mesh:
-    return mesh.translate_meshio(hex27_meshio, node_sets_from_surfaces=True)
+def hex27_febmesh(hex27_meshferry: meshferry.Mesh) -> mesh.Mesh:
+    return mesh.translate_meshferry(hex27_meshferry, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
 def tet4_contact_febmesh() -> mesh.Mesh:
-    mesh_obj = meshio.gmsh.read(GMSH_DIR.joinpath("tet4_contact.msh"))
-    return mesh.translate_meshio(mesh_obj, node_sets_from_surfaces=True)
+    mesh_obj = meshferry.gmsh.read(GMSH_DIR.joinpath("tet4_contact.msh"))
+    return mesh.translate_meshferry(mesh_obj, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
 def tet10_contact_febmesh() -> mesh.Mesh:
-    mesh_obj = meshio.gmsh.read(GMSH_DIR.joinpath("tet10_contact.msh"))
-    return mesh.translate_meshio(mesh_obj, node_sets_from_surfaces=True)
+    mesh_obj = meshferry.gmsh.read(GMSH_DIR.joinpath("tet10_contact.msh"))
+    return mesh.translate_meshferry(mesh_obj, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
 def hex8_contact_febmesh() -> mesh.Mesh:
-    mesh_obj = meshio.gmsh.read(GMSH_DIR.joinpath("hex8_contact.msh"))
-    return mesh.translate_meshio(mesh_obj, node_sets_from_surfaces=True)
+    mesh_obj = meshferry.gmsh.read(GMSH_DIR.joinpath("hex8_contact.msh"))
+    return mesh.translate_meshferry(mesh_obj, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
 def hex20_contact_febmesh() -> mesh.Mesh:
-    mesh_obj = meshio.gmsh.read(GMSH_DIR.joinpath("hex20_contact.msh"))
-    return mesh.translate_meshio(mesh_obj, node_sets_from_surfaces=True)
+    mesh_obj = meshferry.gmsh.read(GMSH_DIR.joinpath("hex20_contact.msh"))
+    return mesh.translate_meshferry(mesh_obj, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")
 def hex27_contact_febmesh() -> mesh.Mesh:
-    mesh_obj = meshio.gmsh.read(GMSH_DIR.joinpath("hex27_contact.msh"))
-    return mesh.translate_meshio(mesh_obj, node_sets_from_surfaces=True)
+    mesh_obj = meshferry.gmsh.read(GMSH_DIR.joinpath("hex27_contact.msh"))
+    return mesh.translate_meshferry(mesh_obj, node_sets_from_surfaces=True)
 
 
 @pytest.fixture(scope="session")

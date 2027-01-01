@@ -7,7 +7,7 @@ Elastic Hex20
 -------------
 
 This example demonstrates how to convert a mesh from gmsh format
-to a meshio object and then translate that to a pyfebio mesh. The
+to a meshferry mesh and then translate that to a pyfebio mesh. The
 element and surface sets defined in the gmsh file are translated to lists of
 pyfebio **Elements** and **Surfaces**. Node sets are also created from the surfaces.
 A pyfebio **Model** is then instantiated with default values other than the mesh, which is
