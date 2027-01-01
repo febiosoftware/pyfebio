@@ -165,6 +165,19 @@ cd /tmp/pytest-of-[USER]/pytest-current/[TEST_FUNCTION_NAME]current
   - We want to keep `pyfebio` minimal such that you can use the libraries you prefer for these tasks.
   - That said, we may add some simple `numpy` based approaches in the future as this is already a dependency.
 
+- How do I use a mesh made in another program?
+  - Read it with [meshferry](https://github.com/CompOrthoBiomech/meshferry) (Gmsh `.msh`, VTU/VTP, Abaqus `.inp`, MED, and STL/PLY/OBJ surfaces) and translate it with `pyfebio.mesh.translate_meshferry`:
+
+    ```python
+    import meshferry.gmsh
+    import pyfebio
+
+    mesh = pyfebio.mesh.translate_meshferry(meshferry.gmsh.read("part.msh"), node_sets_from_surfaces=True)
+    ```
+
+    Element and surface sets become **Elements** parts and **Surfaces**; point sets become **NodeSets**.
+  - `translate_meshio` still works for a `meshio.Mesh` but is deprecated, and meshio is no longer installed with pyfebio.
+
 ## Example
 
 ```python
@@ -175,7 +188,7 @@ import pyfebio
 my_model = pyfebio.model.Model()
 
 # Let's create a single hex8 element explicitly
-# Normally, you would use the meshio functions to import
+# Normally, you would read a mesh file with meshferry and translate it
 nodes_list = [
     [0.0, 0.0, 0.0],
     [1.0, 0.0, 0.0],

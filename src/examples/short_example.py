@@ -5,7 +5,7 @@ import pyfebio
 my_model = pyfebio.model.Model()
 
 # Let's create a single hex8 element explicitly
-# Normally, you would use the meshio functions to import
+# Normally, you would read a mesh file with meshferry and translate it
 nodes_list = [
     [0.0, 0.0, 0.0],
     [1.0, 0.0, 0.0],

@@ -1,12 +1,12 @@
-import meshio
+import meshferry.gmsh
 
 import pyfebio as feb
 
 # import an 8 node hex mesh in gmsh format
-from_gmsh = meshio.gmsh.read("../../assets/gmsh/hex8.msh")
+from_gmsh = meshferry.gmsh.read("../../assets/gmsh/hex8.msh")
 
-# convert the meshio object to febio mesh
-mesh = feb.mesh.translate_meshio(from_gmsh, node_sets_from_surfaces=True)
+# convert the meshferry mesh to an febio mesh
+mesh = feb.mesh.translate_meshferry(from_gmsh, node_sets_from_surfaces=True)
 
 # crete a base febio model but override the control section to have constant time step
 my_model = feb.model.Model(mesh_=mesh, control_=feb.control.Control(time_steps=10, step_size=0.1, time_stepper=None))

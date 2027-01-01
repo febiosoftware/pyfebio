@@ -1,11 +1,11 @@
-import meshio
+import meshferry.gmsh
 
 import pyfebio as feb
 
 # read a 27 node hex mesh in gmsh format
-from_gmsh = meshio.gmsh.read("../../assets/gmsh/hex27_contact.msh")
-# translate gmsh meshio object to an febio mesh
-mesh = feb.mesh.translate_meshio(from_gmsh, node_sets_from_surfaces=True)
+from_gmsh = meshferry.gmsh.read("../../assets/gmsh/hex27_contact.msh")
+# translate the gmsh mesh to an febio mesh
+mesh = feb.mesh.translate_meshferry(from_gmsh, node_sets_from_surfaces=True)
 
 # initialize and febio model with default settings
 my_model = feb.model.Model(mesh_=mesh)
@@ -37,9 +37,19 @@ my_model.boundary_.add_bc(
 
 # move the top nodes of the top box in the x dimension
 my_model.boundary_.add_bc(feb.boundary.BCPrescribedDisplacement(node_set="top-box-top", dof="x", value=feb.boundary.Value(lc=1, text=0.3)))
-# add a sliding contact definition. enforce it with augmented lagrangian multiplier
+# add a sliding contact definition. enforce it with augmented lagrangian multiplier.
+# two-pass contact needs a non-symmetric stiffness: with the solver's default
+# symmetric_stiffness="preferred", FEBio uses what the contact asks for.
 my_model.contact_.add_contact(
-    feb.contact.SlidingElastic(name="sliding_contact", surface_pair="contact", auto_penalty=1, laugon="AUGLAG", two_pass=1)
+    feb.contact.SlidingElastic(
+        name="sliding_contact",
+        surface_pair="contact",
+        auto_penalty=1,
+        laugon="AUGLAG",
+        two_pass=1,
+        gaptol=0.1,
+        symmetric_stiffness=0,
+    )
 )
 
 # load curve controlling the top nodes displacement

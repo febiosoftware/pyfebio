@@ -282,7 +282,7 @@ def test_rigid_angular_damper(base_model: feb.model.Model, tmp_path: Path):
         rotation_axis="1.0,0.0,0.0",
         transverse_axis="0.0,1.0,0.0",
         moment=feb.rigid.Value(text=1e-2),
-        laugon=1,
+        laugon="AUGLAG",
     )
     damper = feb.rigid.RigidAngularDamper(name="angular_damper_a-b", body_a="bodyA", body_b="bodyB", c=1e-2)
     my_model.rigid_.add_rigid_connector(joint)

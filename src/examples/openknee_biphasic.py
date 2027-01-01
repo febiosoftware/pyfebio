@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import meshio
+import meshferry.gmsh
 
 import pyfebio as feb
 
@@ -36,15 +36,15 @@ assert INITIAL_MUST_POINT_RELAX_STEP > 0.0, "INITIAL_MUST_POINT_RELAX_STEP must 
 # Relative path to where the mesh files are
 base_dir = Path(__file__).parent.joinpath("../../assets/openknee")
 
-# Import the meshes using meshio and assemble into one mesh
+# Import the meshes using meshferry and assemble into one mesh
 element_offset = 0
 node_offset = 0
 assembled_mesh = feb.mesh.Mesh()
 for meshfile in ("fmc.msh", "tbc-l.msh", "tbc-m.msh"):
     meshfile = base_dir.joinpath(meshfile)
-    meshobj = meshio.gmsh.read(meshfile)
+    meshobj = meshferry.gmsh.read(meshfile)
 
-    febmesh = feb.mesh.translate_meshio(
+    febmesh = feb.mesh.translate_meshferry(
         meshobj,
         nodeoffset=node_offset,
         elementoffset=element_offset,

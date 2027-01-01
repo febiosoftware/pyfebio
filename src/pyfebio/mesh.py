@@ -1,9 +1,11 @@
-import itertools
+import warnings
+from collections.abc import Sequence
 from io import StringIO
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
-import meshio
+import meshferry
 import numpy as np
+from meshferry.node_order import reorder
 from pydantic import Field, model_validator
 from pydantic_xml import BaseXmlModel, attr, element
 
@@ -400,8 +402,8 @@ def numpy_to_surface_list(
 EXCLUDE_SET_STR = ("gmsh:bounding_entities",)
 
 
-def translate_meshio(
-    meshobj: meshio.Mesh,
+def translate_meshferry(
+    meshobj: meshferry.Mesh,
     nodeoffset: int = 0,
     elementoffset: int = 0,
     surfaceoffset: int = 0,
@@ -410,119 +412,204 @@ def translate_meshio(
     nodes_name: str | None = None,
     node_sets_from_surfaces: bool = False,
 ) -> Mesh:
-    if shell_sets is None:
-        shell_sets = []
-    solid_nodes = []
-    for key, value in meshobj.cells_dict.items():
-        if meshio._mesh.topological_dimension[key] == 3:
-            solid_nodes.extend(np.unique(value.ravel()).tolist())
-    solid_nodes = set(solid_nodes)
+    """Translate a `meshferry.Mesh` to a pyfebio Mesh.
 
-    make_element = {}
-    for key, values in meshobj.cells_dict.items():
-        make_element[key] = []
-        if meshio._mesh.topological_dimension[key] == 2:
-            if not solid_nodes:
-                make_element[key].extend([False] * len(values))
-            else:
-                for element in values:
-                    make_element[key].append(bool(set(element.ravel()).difference(solid_nodes)))
-        else:
-            make_element[key].extend([True] * len(values))
+    Read the mesh with meshferry from any format it supports (Gmsh, VTU, Abaqus .inp, MED,
+    STL/PLY/OBJ/VTP), e.g. ``meshferry.gmsh.read("part.msh")``. meshferry gives element
+    connectivity in FEBio node order, so elements are written as they are.
+
+    - Nodes: one **Nodes** domain named `nodes_name` (default "Part"), ids from
+      `nodeoffset` + 1.
+    - Point sets (Gmsh physical points, Abaqus NSET, MED node groups) become
+      **NodeSet** objects.
+    - A mesh without solid (3D) cells and without `shell_sets` gets one **Elements** part
+      per cell block, named `elements_name` or ``<type>_<block number>``.
+    - Each named cell set becomes, per cell type in it (``<set>_<type>`` if it holds
+      several types): an **Elements** part for 3D cells, for 2D cells with a node off the
+      solids, and for sets named in `shell_sets`; otherwise (2D cells on the solids' nodes)
+      a **Surface**, plus a **NodeSet** of its nodes if `node_sets_from_surfaces`.
+    - Element ids count up from `elementoffset` + 1 across parts; each surface's facet ids
+      start at `surfaceoffset` + 1.
+    """
+    names = [f"{block.type}_{i + 1}" for i, block in enumerate(meshobj.blocks)]
+    return _translate(
+        meshobj, names, nodeoffset, elementoffset, surfaceoffset, shell_sets, elements_name, nodes_name, node_sets_from_surfaces
+    )
+
+
+def _translate(
+    meshobj: meshferry.Mesh,
+    block_names: Sequence[str],
+    nodeoffset: int,
+    elementoffset: int,
+    surfaceoffset: int,
+    shell_sets: list[str] | None,
+    elements_name: str | None,
+    nodes_name: str | None,
+    node_sets_from_surfaces: bool,
+) -> Mesh:
+    shell_sets = list(shell_sets or [])
+    blocks = meshobj.blocks
+    dim = [block.dimension for block in blocks]
+    for i, block in enumerate(blocks):
+        if dim[i] > 0 and block.type not in ELEMENT_CLASS_MAP:
+            raise ValueError(f"cell type {block.type} is not supported by pyfebio")
+
+    solid = [block.cells.ravel() for i, block in enumerate(blocks) if dim[i] == 3]
+    solid_nodes = np.unique(np.concatenate(solid)) if solid else np.empty(0, np.int64)
+    # A 2D cell is a shell element if any of its nodes is not on a solid; else a surface facet.
+    off_solids = [np.any(~np.isin(block.cells, solid_nodes), axis=1) for block in blocks]
 
     febio_mesh = Mesh()
-    if nodes_name is None:
-        nodes_name = "Part"
-    nodes_object = numpy_to_nodes(nodes=meshobj.points, name=nodes_name, offset=nodeoffset)
-    febio_mesh.add_node_domain(nodes_object)
+    points = meshobj.points
+    if points.shape[1] == 2:
+        points = np.column_stack([points, np.zeros(len(points))])
+    febio_mesh.add_node_domain(numpy_to_nodes(nodes=points, name=nodes_name or "Part", offset=nodeoffset))
+
+    for name, ids in meshobj.point_sets.items():
+        node_ids = np.asarray(ids, dtype=np.int64) + 1 + nodeoffset
+        febio_mesh.add_node_set(NodeSet(name=name, text=",".join(map(str, node_ids.tolist()))))
+
     num_elements = 0
-    if not meshobj.cell_sets_dict:
-        cell_sets = set(itertools.chain(*meshobj.cell_tags.values()))  # ty: ignore[missing-attribute]
-        cell_sets = {set_name: [] for set_name in cell_sets}
-        for cell_tags in meshobj.cell_data["cell_tags"]:
-            unique_tags = np.unique(cell_tags)
-            tmp_cell_sets = {set_name: [] for set_name in cell_sets}
-            for tag, set_names in meshobj.cell_tags.items():  # ty: ignore[missing-attribute]
-                if tag in unique_tags:
-                    for set_name in set_names:
-                        tmp_cell_sets[set_name].append(np.argwhere(cell_tags == tag).ravel())
-                else:
-                    for set_name in set_names:
-                        tmp_cell_sets[set_name].append(np.array([]))
-            for key, value in cell_sets.items():
-                value.append(np.concatenate(tmp_cell_sets[key]))
-
-        meshobj.cell_sets = cell_sets
-
-    if hasattr(meshobj, "point_tags"):
-        node_sets = {}
-        for tag, set_names in meshobj.point_tags.items():  # ty: ignore[missing-attribute]
-            node_sets.setdefault(set_names[0], [])
-            node_ids = list(np.argwhere(meshobj.point_data["point_tags"] == tag).ravel() + 1 + nodeoffset)
-            node_sets[set_names[0]].extend(node_ids)
-        for set_name, members in node_sets.items():
-            node_set = NodeSet(name=set_name, text=",".join(map(str, members)))
-            febio_mesh.add_node_set(node_set)
-
-    # hex27 are ordered incorrectly
-    hex27_reorder = [2, 6, 7, 3, 1, 5, 4, 0, 18, 14, 19, 10, 17, 12, 16, 8, 9, 13, 15, 11]
-    hex27_reorder.extend([21, 25, 20, 24, 23, 22, 26])
-    if not solid_nodes and not shell_sets:
-        for block_id, cell_block in enumerate(meshobj.cells):
-            if elements_name is None:
-                part_name = f"{cell_block.type}_{block_id + 1}"
-            else:
-                part_name = elements_name
-            etype = ELEMENT_MAP[cell_block.type]
-            elements_object = numpy_to_elements(
-                elements=cell_block.data + 1 + nodeoffset,  # ty: ignore[unsupported-operator]
-                element_type=etype,
-                name=part_name,
-                offset=num_elements + elementoffset,
-            )
-            num_elements += cell_block.data.shape[0]  # ty: ignore[missing-union-attribute]
-            febio_mesh.add_element_domain(elements_object)
-    for name, members in meshobj.cell_sets_dict.items():
-        name = cast(str, name)
-        if any(exclude in name.lower() for exclude in EXCLUDE_SET_STR):
-            continue
-        shell_set = name in shell_sets
-        for member, offsets in members.items():
-            if len(members.keys()) > 1:
-                set_name = f"{name}_{ELEMENT_MAP[member]}"
-            else:
-                set_name = name
-            etype = ELEMENT_MAP[member]
-            if shell_set or np.array(make_element[member])[offsets].all():
-                if etype == "hex27":
-                    elements = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
-                    elements = elements[:, hex27_reorder]
-                else:
-                    elements = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
-                elements_object = numpy_to_elements(
-                    elements=elements,
-                    element_type=etype,
-                    name=set_name,
+    if not solid and not shell_sets:
+        for i, block in enumerate(blocks):
+            if dim[i] == 0:
+                continue
+            febio_mesh.add_element_domain(
+                numpy_to_elements(
+                    elements=block.cells + 1 + nodeoffset,
+                    element_type=cast(SolidFEBioElementType | ShellFEBioElementType, block.type),
+                    name=elements_name or block_names[i],
                     offset=num_elements + elementoffset,
                 )
-                num_elements += meshobj.cells_dict[member][offsets].shape[0]
-                febio_mesh.add_element_domain(elements_object)
+            )
+            num_elements += len(block)
+
+    for name, members in meshobj.cell_sets.items():
+        if any(exclude in name.lower() for exclude in EXCLUDE_SET_STR):
+            continue
+        per_type: dict[str, list[int]] = {}
+        for b in sorted(members):
+            if dim[b] > 0:
+                per_type.setdefault(blocks[b].type, []).append(b)
+        for etype, block_ids in per_type.items():
+            set_name = f"{name}_{etype}" if len(per_type) > 1 else name
+            cells = np.concatenate([blocks[b].cells[np.asarray(members[b], dtype=np.int64)] for b in block_ids])
+            if dim[block_ids[0]] == 2 and name not in shell_sets:
+                make_element = bool(solid) and all(
+                    off_solids[b][np.asarray(members[b], dtype=np.int64)].all() for b in block_ids
+                )
+            else:
+                make_element = True
+            if make_element:
+                febio_mesh.add_element_domain(
+                    numpy_to_elements(
+                        elements=cells + 1 + nodeoffset,
+                        element_type=cast(SolidFEBioElementType | ShellFEBioElementType, etype),
+                        name=set_name,
+                        offset=num_elements + elementoffset,
+                    )
+                )
+                num_elements += len(cells)
             else:
                 surface_object = Surface(name=set_name)
-                fn_map = {
-                    "tri3": surface_object.all_tri3,
-                    "tri6": surface_object.all_tri6,
-                    "quad4": surface_object.all_quad4,
-                    "quad8": surface_object.all_quad8,
-                    "quad9": surface_object.all_quad9,
-                }
-                etype = cast(ShellFEBioElementType, ELEMENT_MAP[member])
-
-                facets = meshobj.cells_dict[member][offsets] + 1 + nodeoffset
-                surface_list = numpy_to_surface_list(facets=facets, element_type=etype, offset=surfaceoffset)
-                fn_map[etype].extend(surface_list)  # ty: ignore[invalid-argument-type]
+                facet_type = cast(ShellFEBioElementType, etype)
+                facets = cells + 1 + nodeoffset
+                getattr(surface_object, f"all_{facet_type}").extend(
+                    numpy_to_surface_list(facets=facets, element_type=facet_type, offset=surfaceoffset)
+                )
                 if node_sets_from_surfaces:
-                    node_set = ",".join(map(str, sorted(np.unique(facets.ravel()))))
+                    node_set = ",".join(map(str, np.unique(facets).tolist()))
                     febio_mesh.add_node_set(NodeSet(name=set_name, text=node_set))
                 febio_mesh.add_surface(surface_object)
     return febio_mesh
+
+
+#: meshio cell type names -> meshferry (FEBio-style) names.
+MESHIO_TYPES = {
+    "vertex": "vertex",
+    "line": "line2",
+    "line3": "line3",
+    "triangle": "tri3",
+    "triangle6": "tri6",
+    "quad": "quad4",
+    "quad8": "quad8",
+    "quad9": "quad9",
+    "tetra": "tet4",
+    "tetra10": "tet10",
+    "pyramid": "pyra5",
+    "wedge": "penta6",
+    "wedge15": "penta15",
+    "hexahedron": "hex8",
+    "hexahedron20": "hex20",
+    "hexahedron27": "hex27",
+}
+
+
+def meshio_to_meshferry(meshobj: Any) -> meshferry.Mesh:
+    """Convert a `meshio.Mesh` (meshio keeps VTK node order) to a `meshferry.Mesh` (FEBio
+    node order). meshio is not a dependency of pyfebio: this reads only the object's
+    `points`, `cells`, `cell_sets` and `point_sets`, and the MED family tags meshio's MED
+    reader stores (`cell_tags`, `point_tags`)."""
+    blocks = []
+    for block in meshobj.cells:
+        if block.type not in MESHIO_TYPES:
+            raise ValueError(f"meshio cell type {block.type!r} is not supported")
+        name = MESHIO_TYPES[block.type]
+        blocks.append(meshferry.CellBlock(name, reorder(np.asarray(block.data), name, "vtk")))
+    cell_sets: dict[str, dict[int, np.ndarray]] = {}
+    for name, per_block in meshobj.cell_sets.items():
+        if any(exclude in name.lower() for exclude in EXCLUDE_SET_STR):
+            continue  # meshio stores Gmsh entity tags here, not cell ids
+        members = {i: np.asarray(ids, dtype=np.int64) for i, ids in enumerate(per_block) if ids is not None and len(ids)}
+        if members:
+            cell_sets[name] = members
+    if not cell_sets and getattr(meshobj, "cell_tags", None):  # meshio's MED reader: families
+        for i, tags in enumerate(meshobj.cell_data.get("cell_tags", [])):
+            for tag, set_names in meshobj.cell_tags.items():
+                ids = np.flatnonzero(np.asarray(tags) == tag)
+                for set_name in set_names if len(ids) else []:
+                    prev = cell_sets.setdefault(set_name, {}).get(i)
+                    cell_sets[set_name][i] = ids if prev is None else np.union1d(prev, ids)
+    point_sets = {name: np.asarray(ids, dtype=np.int64) for name, ids in meshobj.point_sets.items()}
+    if getattr(meshobj, "point_tags", None) and "point_tags" in meshobj.point_data:
+        for tag, set_names in meshobj.point_tags.items():
+            ids = np.flatnonzero(np.asarray(meshobj.point_data["point_tags"]) == tag)
+            prev = point_sets.get(set_names[0])
+            point_sets[set_names[0]] = ids if prev is None else np.union1d(prev, ids)
+    return meshferry.Mesh(np.asarray(meshobj.points), blocks, point_sets=point_sets, cell_sets=cell_sets)
+
+
+def translate_meshio(
+    meshobj: Any,
+    nodeoffset: int = 0,
+    elementoffset: int = 0,
+    surfaceoffset: int = 0,
+    shell_sets: list[str] | None = None,
+    elements_name: str | None = None,
+    nodes_name: str | None = None,
+    node_sets_from_surfaces: bool = False,
+) -> Mesh:
+    """Deprecated: read the mesh with meshferry and use `translate_meshferry`.
+
+    Kept so existing scripts run: converts the `meshio.Mesh` with `meshio_to_meshferry`
+    (meshio itself is no longer a dependency of pyfebio) and translates that, naming
+    per-block parts after meshio's cell types as before.
+    """
+    warnings.warn(
+        "translate_meshio is deprecated: read the mesh with meshferry (e.g. meshferry.gmsh.read) and use translate_meshferry",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    names = [f"{block.type}_{i + 1}" for i, block in enumerate(meshobj.cells)]
+    return _translate(
+        meshio_to_meshferry(meshobj),
+        names,
+        nodeoffset,
+        elementoffset,
+        surfaceoffset,
+        shell_sets,
+        elements_name,
+        nodes_name,
+        node_sets_from_surfaces,
+    )

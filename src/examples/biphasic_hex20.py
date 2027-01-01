@@ -1,11 +1,11 @@
-from meshio.gmsh import read
+from meshferry.gmsh import read
 
 import pyfebio as feb
 
 # import mesh from gmsh format
 from_gmsh = read("../../assets/gmsh/hex20.msh")
-# translate meshio mesh to febio mesh
-mesh = feb.mesh.translate_meshio(from_gmsh, node_sets_from_surfaces=True)
+# translate the meshferry mesh to an febio mesh
+mesh = feb.mesh.translate_meshferry(from_gmsh, node_sets_from_surfaces=True)
 
 # initialize a biphasic febio modelk
 my_model = feb.model.BiphasicModel(mesh_=mesh)
